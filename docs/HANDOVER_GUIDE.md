@@ -11,8 +11,15 @@ itself on free services; your weekly job is only to **review and publish the edi
 
 ## How you find out about a problem
 
-GitHub emails the owner of the repository with the subject "Run failed: AI//CAMPUS ...". Open the email and click
-**View workflow run**. The red line tells you which part failed. Match it below.
+- **Alert issues (new):** a watchdog checks the system every 6 hours. When something needs you, GitHub emails you
+  about a new issue in the repository titled like "[HIGH] Gmail sign-in is being refused". The issue says what
+  happened, whether the system retries by itself and **what to do**. It closes itself once the problem is fixed.
+  You get at most one reminder a day for the same problem.
+- **Failed runs:** GitHub also emails the owner with the subject "Run failed: AI//CAMPUS ...". Open the email and
+  click **View workflow run**. The red line tells you which part failed. Match it below.
+- **Status page:** sign in to **/admin** and click **System status** to see every part of the system at a glance.
+
+Make sure GitHub emails reach you: on the repository page, **Watch** should be set to "All Activity".
 
 ## Problems and fixes
 

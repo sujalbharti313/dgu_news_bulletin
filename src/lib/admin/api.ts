@@ -16,6 +16,8 @@ import type {
   Issue,
 } from "./types";
 
+import type { MonitoringStatus } from "./monitoring";
+
 export { AdminApiError } from "./errors";
 
 /** Keeps the current session fresh and lets the caller learn about refreshed or lost sessions. */
@@ -26,6 +28,7 @@ export interface SessionHandle {
 
 const EDITIONS = "/api/v1/admin/editions";
 const CLEANUP = "/api/v1/admin/cleanup";
+const MONITORING = "/api/v1/admin/monitoring";
 
 async function call<T>(
   handle: SessionHandle,
@@ -128,6 +131,9 @@ export function adminApi(handle: SessionHandle) {
       plan: (editionId: string) =>
         call<CleanupJob>(handle, "POST", `/editions/${encodeURIComponent(editionId)}/plan`, undefined, false, CLEANUP),
       run: () => call<CleanupRunReport>(handle, "POST", "/run", undefined, false, CLEANUP),
+    },
+    monitoring: {
+      status: () => call<MonitoringStatus>(handle, "GET", "/status", undefined, false, MONITORING),
     },
   };
 }

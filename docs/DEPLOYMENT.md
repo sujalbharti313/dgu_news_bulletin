@@ -144,6 +144,7 @@ redirect/callback URL has to be registered for production. The only loopback URL
 | `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SITE_URL` | — | — | yes | no |
 | `DOCS_ENABLED=false`, `LOG_JSON=true` | yes | — | — | no |
 | `SITE_URL`, `API_URL` (repository variables) | — | yes | — | no |
+| `DB_CONNECT_RETRIES` (0 default; `3` set in workflows) | — (keep 0) | yes (in workflow) | — | no |
 
 Every other setting has a safe default (see `backend/.env.example`). `.env` files are git-ignored; only
 `.env.example` files with placeholders are committed.
@@ -157,6 +158,7 @@ Every other setting has a safe default (see `backend/.env.example`). `.env` file
 | Processing, AI analysis, embeddings, ranking | daily, after collection | GitHub Actions | Free-quota guards; leftovers continue next day |
 | Cleanup | daily, last step | GitHub Actions | Only weeks whose edition is published, after max(published+72 h, week end+35 d) + 24 h hold; published editions protected by database triggers |
 | Live checks | Monday 12:00 + on demand | GitHub Actions | Read-only for real data |
+| Monitor (Stage 4.5) | 05:15, 11:15, 17:15, 23:15 + after every pipeline run | GitHub Actions | Read-only; opens/closes `monitoring-alert` issues; see docs/MONITORING.md |
 
 Times in the workflow files are UTC cron lines; the week logic is in Python using Asia/Kolkata. GitHub often starts
 scheduled runs late (observed 1-21 hours); everything is idempotent and catches up, and **Run workflow** starts a run
@@ -171,6 +173,9 @@ at once. Only one pipeline run can execute at a time (`concurrency`), and each s
 - Database: Supabase → **Logs**, **Reports** (size, connections), **Advisors**.
 - Alerts: a red GitHub Actions run emails the repository owner. Runs turn red when a stage fails, including an
   expired Gmail sign-in (ingestion exit code 4) and any failed live check.
+- Stage 4.5 monitoring: the **AI//CAMPUS monitor** workflow checks job records, the site, the API and the
+  schedule independently and opens one GitHub issue per problem (label `monitoring-alert`, auto-closed on
+  recovery). Admins see the same status at **/admin/monitoring**. Details: [MONITORING.md](MONITORING.md).
 
 ## 7. Deploying changes, redeploying and recovery
 

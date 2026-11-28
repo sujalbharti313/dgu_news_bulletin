@@ -1,0 +1,66 @@
+# AI//CAMPUS monitor (Stage 4.5): an independent watchdog, free on this public repository. Read-only.
+#
+# It does not trust a workflow's own green tick. It reads the job records every pipeline stage writes in Supabase
+# (missing, failed, stuck or stale runs), checks the website and API from outside, and asks GitHub whether the
+# pipeline schedule is enabled, actually started, and whether its runs failed, timed out or were cancelled.
+#
+# Alerts are GitHub issues labelled `monitoring-alert` (one per problem, de-duplicated, reminder at most every
+# 12/24/72 hours for CRITICAL/HIGH/MEDIUM, closed automatically on recovery). GitHub emails the repository owner
+# about new issues and @mentions. LOW findings only appear in the run summary and on /admin/monitoring.
+# If alerts cannot be delivered, this run turns red, so GitHub's normal failure email is the fallback.
+#
+# Times are UTC: 23:45/05:45/11:45/17:45 UTC = 05:15/11:15/17:15/23:15 IST, plus right after every pipeline run.
+# Needs the same DATABASE_URL secret and SITE_URL/API_URL variables as the other workflows; no new secret.
+name: AI//CAMPUS monitor
+
+on:
+  schedule:
+    - cron: "45 23,5,11,17 * * *"
+  workflow_run:
+    workflows: ["AI//CAMPUS pipeline"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      deliver:
+        description: "Open/close alert issues (untick for a dry run)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: ai-campus-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      DB_USE_NULL_POOL: "true"
+      DB_CONNECT_RETRIES: "3"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      API_URL: ${{ vars.API_URL }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DELIVER: ${{ github.event_name != 'workflow_dispatch' || inputs.deliver }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Monitor
+        run: |
+          if [ "$DELIVER" = "true" ]; then python -m scripts.monitor check --deliver; else python -m scripts.monitor check; fi
