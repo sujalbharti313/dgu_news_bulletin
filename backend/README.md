@@ -92,7 +92,8 @@ All settings are read from the environment or `backend/.env` (run commands from 
 | `EXPOSE_DEMO_CONTENT` | `false` | Serve `is_demo` rows. Rejected when `APP_ENV=production`. |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Per client IP, per worker. `0` disables. |
 | `LOG_LEVEL` / `LOG_JSON` | `INFO` / `false` | Logging. |
-| `DOCS_ENABLED` | `true` | Serve `/docs`, `/redoc`, `/openapi.json`. |
+| `DOCS_ENABLED` | unset | Serve `/docs`, `/redoc`, `/openapi.json`. Unset = on, except in production (off). |
+| `MAX_REQUEST_BODY_BYTES` | `2000000` | Larger request bodies get 413 before parsing. |
 | `TEST_DATABASE_URL` | unset | Tests only. Must be a local database whose name contains `test`. |
 | `INGESTION_*`, `GMAIL_*` | see below | Phase 3.1 ingestion. See [Ingestion settings](#ingestion-settings). |
 | `PROCESSING_*` | see below | Phase 3.2 thresholds. See [Similarity thresholds](#similarity-thresholds). |

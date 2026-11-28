@@ -205,3 +205,10 @@ every edition.
 migration head, RLS, a rolled-back write), Gemini (one structured request), embeddings (one batch stored in a
 temporary table and searched with pgvector), Gmail (read-only sign-in and one header), the API (health, public data,
 no drafts, admin refusal, CORS) and the website (pages, source links, uses the hosted API, no secrets).
+
+The `security` group (Stage 4.4, included in `all`) adds harmless checks of the hosted configuration: http redirects
+to https and HSTS on both sites, API docs hidden, the public API read-only, forged/expired sign-in tokens refused
+on admin actions, automation APIs absent, sanitised errors, CORS refusing other and http origins, no secrets or
+privileged keys in the website's JavaScript, and, with the site's public Supabase key, that new sign-ups are off
+and that the anonymous role can read, insert or call nothing. If `security.supabase_signups_disabled` fails, turn
+off **Authentication → Sign In / Providers → Allow new users to sign up** in Supabase.
