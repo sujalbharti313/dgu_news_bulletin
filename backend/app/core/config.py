@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=5, ge=0, le=50)
     db_pool_timeout_seconds: int = Field(default=10, ge=1, le=60)
     db_connect_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    # Extra attempts to *open* a connection after a temporary failure (exponential backoff with jitter). 0 for the
+    # API, where a fast honest 503 is better than a slow request; the scheduler workflows set 3.
+    db_connect_retries: int = Field(default=0, ge=0, le=5)
     # Applied per transaction with set_config(..., true), so it is safe behind a transaction pooler.
     db_statement_timeout_ms: int = Field(default=10_000, ge=0, le=120_000)
     # Longer limit for the few large single writes (the ranking run's result document can be ~0.5 MB, which

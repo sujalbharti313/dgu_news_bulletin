@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { Activity, ArrowRight, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { weekLabel } from "@/lib/admin/editor";
@@ -56,6 +56,9 @@ export function EditionList() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
+          <Link href="/admin/monitoring" className="btn-secondary">
+            <Activity className="size-4" aria-hidden /> System status
+          </Link>
           <Link href="/admin/cleanup" className="btn-secondary">
             <Trash2 className="size-4" aria-hidden /> Data cleanup
           </Link>

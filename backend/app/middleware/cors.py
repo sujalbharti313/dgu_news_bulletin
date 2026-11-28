@@ -7,7 +7,8 @@ only and get no cross-origin Authorization header."""
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-EDITORIAL_ADMIN_PREFIXES = ("/api/v1/admin/editions", "/api/v1/admin/cleanup")
+# Stage 4.5 adds the read-only monitoring status (GET only; same editorial admin sign-in).
+EDITORIAL_ADMIN_PREFIXES = ("/api/v1/admin/editions", "/api/v1/admin/cleanup", "/api/v1/admin/monitoring")
 
 
 class PathAwareCORS:

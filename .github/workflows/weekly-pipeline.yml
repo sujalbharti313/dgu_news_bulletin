@@ -53,6 +53,8 @@ jobs:
       APP_ENV: production
       LOG_LEVEL: INFO
       DB_USE_NULL_POOL: "true"
+      # Stage 4.5: retry opening a database connection up to 3 times (backoff + jitter) after a network blip.
+      DB_CONNECT_RETRIES: "3"
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
@@ -99,9 +101,17 @@ jobs:
           problems=0
           # exit 0 = ok, 1 = partial (warning, e.g. one feed failed or stories still pending), 2+ = error. Ingestion exits
           # 4 when Google refuses the Gmail sign-in (token expired): the run turns red so GitHub emails the owner.
+          # Stage 4.5: exit 3 = unexpected error (e.g. the database dropped the connection mid-run). These four
+          # stages are idempotent (dedup keys, queued items, per-story state, run keys), so that one case is retried
+          # once after ~60 s. Never retried: 1 (partial), 2 (configuration), 4 (Gmail sign-in refused).
           step() {
             name="$1"; shift
             set +e; "$@"; code=$?; set -e
+            if [ "$code" -eq 3 ]; then
+              echo "::warning::$name hit an unexpected error (exit 3); retrying once in about a minute."
+              sleep $((50 + RANDOM % 20))
+              set +e; "$@"; code=$?; set -e
+            fi
             if [ "$code" -eq 1 ]; then echo "::warning::$name finished partially (exit 1); see the log above."; fi
             if [ "$code" -ge 2 ]; then echo "::error::$name failed (exit $code)."; problems=1; fi
           }
