@@ -16,6 +16,8 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "cross-origin",
+    # Stage 4.4: browsers keep using https for the API (ignored on plain-http local development).
+    "Strict-Transport-Security": "max-age=63072000",
 }
 
 

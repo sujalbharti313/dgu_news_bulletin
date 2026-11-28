@@ -4,6 +4,7 @@
     python -m scripts.live_check db | gemini | embedding | gmail
     python -m scripts.live_check api --api-url https://API --site-url https://SITE
     python -m scripts.live_check site --site-url https://SITE --api-url https://API
+    python -m scripts.live_check security --api-url https://API --site-url https://SITE   # Stage 4.4
 
 Run it from GitHub Actions ("Live checks" workflow) so it uses the same hosted secrets as the scheduler. Safety:
 - Database: every write goes into a TEMPORARY table inside a transaction that is always rolled back. No real row is
@@ -12,6 +13,10 @@ Run it from GitHub Actions ("Live checks" workflow) so it uses the same hosted s
 - Gmail: scope gmail.readonly. Lists at most 1 message id and reads only its From header. Nothing is sent, deleted,
   labelled or marked as read (the read-only scope cannot do that).
 - HTTP checks send GET/OPTIONS only, plus admin requests without a valid token (they must be refused).
+- Security checks (Stage 4.4) are the same kind of harmless requests: refused admin calls with forged tokens, CORS
+  preflights, http->https redirects and response headers, plus anonymous Supabase Data API requests with the
+  site's PUBLIC key (reads, an insert and an RPC call that must all be refused; nothing can be written because the
+  anonymous role has no privileges). No account is created and nothing is changed.
 Never prints secrets, tokens, email addresses or message contents. Exit code 0 = all checks passed, 1 = a check
 failed, 2 = nothing could be checked (configuration missing).
 """
@@ -34,6 +39,12 @@ from scripts._cli import guarded
 
 BACKEND = Path(__file__).resolve().parent.parent
 SECRET_MARKERS = re.compile(r"postgres(ql)?://|sb_secret_|service_role|AIza[0-9A-Za-z_-]{20,}|refresh_token", re.I)
+# For the site's JavaScript, which legitimately names the OAuth "refresh_token" grant (admin sign-in): actual secret
+# values only (database URLs with a password, Supabase secret keys, Google API keys, OAuth client secrets and
+# refresh tokens, GitHub tokens).
+BUNDLE_SECRET_MARKERS = re.compile(
+    r"postgres(ql)?://[^\s\"'@/]+:[^\s\"'@/]+@|sb_secret_|AIza[0-9A-Za-z_-]{30,}|GOCSPX-|1//0[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}"
+)
 
 
 @dataclass
@@ -461,11 +472,188 @@ def check_site(r: Results, site: str | None, api: str | None) -> None:
         r.add("site.uses_hosted_api", found, f"hosted API host {'found' if found else 'NOT found'} in the site's code")
 
 
+# --------------------------------------------------------------------------------------------- security checks
+
+
+def _b64(obj: dict) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()
+
+
+def _forged_tokens() -> dict[str, str]:
+    exp = int(time.time()) + 3600
+    claims = {"role": "authenticated", "aud": "authenticated", "sub": "00000000-0000-0000-0000-000000000001"}
+    return {
+        "alg_none": f"{_b64({'alg': 'none'})}.{_b64({**claims, 'exp': exp})}.",
+        "bad_signature": f"{_b64({'alg': 'HS256', 'typ': 'JWT'})}.{_b64({**claims, 'exp': exp})}.c2lnbmF0dXJl",
+        "expired": f"{_b64({'alg': 'HS256', 'typ': 'JWT'})}.{_b64({**claims, 'exp': exp - 7200})}.c2ln",
+    }
+
+
+def _site_bundle(site: str, pages=("/", "/admin")) -> str:
+    """The site's HTML plus the JavaScript chunks it loads (what any visitor's browser downloads)."""
+    seen: set[str] = set()
+    parts: list[str] = []
+    for page in pages:
+        _, _, body, _ = _request(site + page)
+        html = body.decode("utf-8", "replace")
+        parts.append(html)
+        for chunk in re.findall(r'src="(/_next/static/[^"]+\.js)"', html)[:60]:
+            if chunk not in seen:
+                seen.add(chunk)
+                _, _, js, _ = _request(site + chunk)
+                parts.append(js.decode("utf-8", "replace"))
+    return "\n".join(parts)
+
+
+def _jwt_roles(text: str) -> set[str]:
+    import base64
+
+    roles = set()
+    for token in set(re.findall(r"eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}", text)):
+        try:
+            claims = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+            roles.add(str(claims.get("role")))
+        except (ValueError, TypeError):
+            roles.add("unreadable")
+    return roles
+
+
+def _no_redirect_status(url: str) -> tuple[int, str | None]:
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "AI-CAMPUS-live-check"})  # noqa: S310 - http(s) only
+        with opener.open(req, timeout=30) as resp:
+            return resp.status, resp.headers.get("location")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers.get("location")
+
+
+def check_security(r: Results, api: str | None, site: str | None) -> None:
+    if not api or not site:
+        r.add("security", None, "--api-url and --site-url are both needed")
+        return
+    api, site = api.rstrip("/"), site.rstrip("/")
+
+    # Transport: plain http must be redirected to https, and browsers told to stay on https.
+    for name, base in (("api", api), ("site", site)):
+        if base.startswith("https://"):
+            status, location = _no_redirect_status("http://" + base[len("https://") :] + "/")
+            r.add(
+                f"security.{name}_http_redirect",
+                status in (301, 302, 307, 308) and bool(location) and location.startswith("https://"),
+                f"HTTP {status} -> {'https' if location and location.startswith('https://') else location}",
+            )
+        _, headers, _, _ = _request(base + ("/api/v1/health/live" if name == "api" else "/"))
+        hsts = _header(headers, "strict-transport-security") or ""
+        r.add(f"security.{name}_hsts", "max-age=" in hsts, hsts or "absent")
+
+    # API: schema not published, public API read-only, admin APIs refuse forged sign-ins.
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        status, _, _, _ = _request(api + path)
+        r.add(f"security.api_docs_hidden {path}", status == 404, f"HTTP {status}")
+    for method in ("POST", "PUT", "DELETE"):
+        status, _, _, _ = _request(f"{api}/api/v1/editions", method=method)
+        r.add(f"security.public_api_read_only {method}", status == 405, f"HTTP {status}")
+    for label, token in _forged_tokens().items():
+        for method, path in (
+            ("GET", "/api/v1/admin/editions"),
+            ("POST", f"/api/v1/admin/editions/{'0' * 8}-0000-0000-0000-{'0' * 12}/publish"),
+            ("POST", "/api/v1/admin/cleanup/run"),
+        ):
+            status, _, body, _ = _request(f"{api}{path}", method=method, headers={"Authorization": f"Bearer {token}"})
+            r.add(f"security.forged_token {label} {method} {path}", status in (401, 403), f"HTTP {status}")
+    for path in (
+        "/api/v1/admin/ingestion/status",
+        "/api/v1/admin/processing/clusters",
+        "/api/v1/admin/intelligence/usage",
+        "/api/v1/admin/ranking/runs",
+    ):
+        status, _, _, _ = _request(api + path, headers={"Authorization": "Bearer " + "x" * 40})
+        r.add(f"security.automation_api_absent {path}", status in (401, 404), f"HTTP {status}")
+    status, _, body, _ = _request(f"{api}/api/v1/stories?pageSize=abc")
+    text = body.decode("utf-8", "replace").lower()
+    leaks = [m for m in ("traceback", "sqlalchemy", "psycopg", "postgresql://", 'file "') if m in text]
+    r.add("security.api_errors_sanitised", status == 422 and not leaks, f"HTTP {status}, leaks: {leaks or 'none'}")
+    for origin in ("http://localhost:3000", "https://evil.example", "null"):
+        pre = {
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization",
+        }
+        status, headers, _, _ = _request(f"{api}/api/v1/admin/editions/generate", method="OPTIONS", headers=pre)
+        allowed = _header(headers, "access-control-allow-origin")
+        r.add(f"security.cors_refused {origin}", allowed is None, f"allow-origin {allowed or 'absent'}")
+    status, headers, _, _ = _request(f"{api}/api/v1/editions", headers={"Origin": site})
+    r.add(
+        "security.cors_no_credentials",
+        _header(headers, "access-control-allow-credentials") is None,
+        f"allow-credentials {_header(headers, 'access-control-allow-credentials') or 'absent'}",
+    )
+
+    # Website: headers, and nothing secret in what the browser downloads.
+    _, headers, _, _ = _request(site + "/admin")
+    csp = _header(headers, "content-security-policy") or ""
+    framing_blocked = "frame-ancestors 'none'" in csp or bool(_header(headers, "x-frame-options"))
+    r.add("security.site_admin_not_frameable", framing_blocked, csp or "no CSP")
+    bundle = _site_bundle(site)
+    secret_hits = sorted({m.group(0)[:6] for m in BUNDLE_SECRET_MARKERS.finditer(bundle)})
+    r.add("security.bundle_no_secrets", not secret_hits, f"markers: {secret_hits or 'none'}")
+    roles = _jwt_roles(bundle)
+    r.add("security.bundle_no_privileged_jwt", not (roles - {"anon"}), f"JWT roles: {sorted(roles) or 'none'}")
+
+    # Supabase, with the PUBLIC values the site itself ships. Everything must be refused for the anonymous role.
+    sb_url = next(iter(re.findall(r"https://[a-z0-9]{20}\.supabase\.co", bundle)), None)
+    sb_key = next(iter(re.findall(r"sb_publishable_[A-Za-z0-9_-]{10,}", bundle)), None)
+    if not sb_url or not sb_key:
+        r.add("security.supabase", None, "Supabase URL / publishable key not found in the site bundle")
+        return
+    base = {"apikey": sb_key, "Authorization": f"Bearer {sb_key}"}
+    status, _, body, _ = _request(f"{sb_url}/auth/v1/settings", headers={"apikey": sb_key})
+    try:
+        auth = json.loads(body)
+    except ValueError:
+        auth = {}
+    r.add(
+        "security.supabase_signups_disabled",
+        auth.get("disable_signup") is True,
+        f"disable_signup={auth.get('disable_signup')} (Supabase: Authentication > Sign In / Providers)",
+    )
+    enabled = sorted(k for k, v in (auth.get("external") or {}).items() if v is True)
+    r.add("security.supabase_providers", set(enabled) <= {"email"}, f"enabled sign-in methods: {enabled}")
+    tables = ("editions", "edition_revisions", "editorial_admins", "story_analyses", "cleanup_jobs", "ai_usage_daily")
+    for table in tables:
+        status, _, body, _ = _request(f"{sb_url}/rest/v1/{table}?select=*&limit=1", headers=base)
+        leaked = status == 200 and body.strip() not in (b"", b"[]")
+        r.add(f"security.supabase_anon_read {table}", status in (401, 403, 404) or not leaked, f"HTTP {status}")
+    status = _post_status(f"{sb_url}/rest/v1/editions", {**base, "Prefer": "return=minimal"})
+    r.add("security.supabase_anon_insert_refused", status in (401, 403, 404), f"HTTP {status}")
+    status = _post_status(f"{sb_url}/rest/v1/rpc/match_story_embeddings", base)
+    r.add("security.supabase_anon_rpc_refused", status in (400, 401, 403, 404), f"HTTP {status}")
+
+
+def _post_status(url: str, headers: dict) -> int:
+    """POST an empty JSON object; returns only the status code."""
+    if not url.startswith("https://"):
+        raise ValueError("Only https URLs are checked.")
+    hdrs = {**headers, "Content-Type": "application/json", "User-Agent": "AI-CAMPUS-live-check"}
+    req = urllib.request.Request(url, method="POST", data=b"{}", headers=hdrs)  # noqa: S310 - https checked above
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - https checked above
+            return resp.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="scripts.live_check", description=__doc__.split("\n")[0])
-    parser.add_argument(
-        "checks", nargs="*", default=["all"], choices=["all", "db", "gemini", "embedding", "gmail", "api", "site"]
-    )
+    choices = ["all", "db", "gemini", "embedding", "gmail", "api", "site", "security"]
+    parser.add_argument("checks", nargs="*", default=["all"], choices=choices)
     parser.add_argument("--api-url")
     parser.add_argument("--site-url")
     args = parser.parse_args()
@@ -484,6 +672,8 @@ def main() -> int:
         check_api(r, args.api_url, args.site_url)
     if every or "site" in wanted:
         check_site(r, args.site_url, args.api_url)
+    if every or "security" in wanted:
+        check_security(r, args.api_url, args.site_url)
     passed = sum(1 for _, s, _ in r.rows if s == "PASS")
     failed = sum(1 for _, s, _ in r.rows if s == "FAIL")
     print(f"\n{passed} passed, {failed} failed, {len(r.rows) - passed - failed} skipped")

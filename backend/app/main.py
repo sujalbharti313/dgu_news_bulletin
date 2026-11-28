@@ -12,6 +12,7 @@ from app.core.config import Settings, describe_database_target, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.db.session import Database
+from app.middleware.body_limit import BodySizeLimitMiddleware
 from app.middleware.cors import PathAwareCORS
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_context import RequestContextMiddleware
@@ -37,7 +38,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         yield
         db.dispose()
 
-    docs = settings.docs_enabled
+    docs = settings.api_docs_enabled
     app = FastAPI(
         title="AI//CAMPUS API",
         version=__version__,
@@ -56,8 +57,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     # Added innermost first; CORS is outermost so even 429 responses carry CORS headers.
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(RateLimitMiddleware, limit_per_minute=settings.rate_limit_per_minute)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
     app.add_middleware(RequestContextMiddleware)
-    app.add_middleware(PathAwareCORS, origins=settings.cors_origins)
+    if settings.is_production and len(settings.effective_cors_origins) != len(settings.cors_origins):
+        logger.warning("CORS_ORIGINS: non-https origins are ignored in production")
+    app.add_middleware(PathAwareCORS, origins=settings.effective_cors_origins)
     return app
 
 

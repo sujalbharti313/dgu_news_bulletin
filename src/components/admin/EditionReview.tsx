@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, Eye, Loader2, Plus, Save, 
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { AdminApiError } from "@/lib/admin/api";
+import { safeExternalUrl } from "@/lib/safe-url";
 import {
   addCandidate,
   type Draft,
@@ -411,7 +412,7 @@ function EditorPanel(props: {
                     {s.added ? " · added (unsaved)" : ""}
                   </p>
                   <a
-                    href={s.sourceUrl}
+                    href={safeExternalUrl(s.sourceUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="on-light mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-purple"
@@ -550,7 +551,7 @@ function AddStory({ draft, setDraft, load }: { draft: Draft; setDraft: (d: Draft
                     {c.selectionNote ? ` · ${c.selectionNote}` : ""}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-4">
-                    <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer" className="on-light inline-flex items-center gap-1 text-sm text-purple">
+                    <a href={safeExternalUrl(c.sourceUrl)} target="_blank" rel="noopener noreferrer" className="on-light inline-flex items-center gap-1 text-sm text-purple">
                       Read the source <ExternalLink className="size-3.5" aria-hidden />
                     </a>
                     {needsAck && (
@@ -641,7 +642,7 @@ function PreviewPanel({ id, dirty, revision }: { id: string; dirty: boolean; rev
               </p>
             )}
             {s.sourceUrl && (
-              <a href={s.sourceUrl} target="_blank" rel="noopener noreferrer" className="on-light mt-4 inline-flex items-center gap-1 text-sm font-medium text-purple">
+              <a href={safeExternalUrl(s.sourceUrl)} target="_blank" rel="noopener noreferrer" className="on-light mt-4 inline-flex items-center gap-1 text-sm font-medium text-purple">
                 Original source: {s.sourceName} <ExternalLink className="size-3.5" aria-hidden />
               </a>
             )}

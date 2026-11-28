@@ -3,7 +3,9 @@
 # - database writes go only into a temporary table that is rolled back; real rows are only read;
 # - Gemini: 1 tiny generation + 1 embedding call (3 short texts) per run, a negligible part of the free daily quota;
 # - Gmail: read-only scope, lists 1 message id and reads only its From header;
-# - website/API: GET/OPTIONS requests, plus admin requests WITHOUT a valid sign-in (they must be refused).
+# - website/API: GET/OPTIONS requests, plus admin requests WITHOUT a valid sign-in (they must be refused);
+# - security (Stage 4.4): forged-token, CORS, https and header checks, and anonymous Supabase requests with the
+#   site's public key that must all be refused (no account is created, nothing can be written).
 # Nothing is published, approved, generated or cleaned up. Logs show PASS/FAIL lines only, never secrets.
 #
 # Set the two public URLs once under Settings -> Secrets and variables -> Actions -> Variables:
@@ -20,7 +22,7 @@ on:
       checks:
         description: "Which checks to run"
         type: choice
-        options: [all, db, gemini, embedding, gmail, api, site]
+        options: [all, db, gemini, embedding, gmail, api, site, security]
         default: all
 
 permissions:

@@ -252,24 +252,55 @@ def test_public_api_hides_every_unpublished_state(api):
         assert api.get("/api/v1/editions").json()["total"] == 0, status
 
 
+def _jwt(claims: dict) -> str:
+    import base64
+    import json
+
+    def part(obj):
+        return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()
+
+    return f"{part({'alg': 'ES256', 'typ': 'JWT'})}.{part(claims)}.c2lnbmF0dXJl"
+
+
+NOW = 2_000_000_000
+LIVE = {"role": "authenticated", "aud": "authenticated", "exp": NOW + 3600, "sub": str(ADMIN_ID)}
+
+
 def test_supabase_verifier_checks_tokens_with_supabase_and_caches():
     calls = []
+    good, bad, down = _jwt(LIVE), _jwt({**LIVE, "sub": "x"}), _jwt({**LIVE, "session_id": "down"})
 
     def handler(request: httpx.Request):
         calls.append(request)
         assert request.headers["apikey"] == "sb_publishable_test"
-        if request.headers["authorization"] == f"Bearer {TOKEN}":
+        if request.headers["authorization"] == f"Bearer {good}":
             return httpx.Response(200, json={"id": str(ADMIN_ID), "email": "editor@example.com"})
-        if request.headers["authorization"] == "Bearer a.down.token":
+        if request.headers["authorization"] == f"Bearer {down}":
             return httpx.Response(500)
         return httpx.Response(401, json={"msg": "invalid JWT"})
 
     settings = make_settings(supabase_url="https://project.supabase.co", supabase_publishable_key="sb_publishable_test")
-    verifier = SupabaseTokenVerifier(settings, client=httpx.Client(transport=httpx.MockTransport(handler)))
-    assert verifier.verify(TOKEN).user_id == ADMIN_ID
-    assert verifier.verify(TOKEN).user_id == ADMIN_ID
+    verifier = SupabaseTokenVerifier(
+        settings, client=httpx.Client(transport=httpx.MockTransport(handler)), wall_clock=lambda: NOW
+    )
+    assert verifier.verify(good).user_id == ADMIN_ID
+    assert verifier.verify(good).user_id == ADMIN_ID
     assert len(calls) == 1 and str(calls[0].url) == "https://project.supabase.co/auth/v1/user"
-    assert verifier.verify("x.bad.token") is None
-    assert verifier.verify("not-a-jwt") is None and len(calls) == 2  # malformed tokens are not even sent
+    assert verifier.verify(bad) is None and len(calls) == 2  # plausible but refused by Supabase
+    # Not even sent to Supabase: malformed, expired, anon/service keys used as a token, unreadable claims.
+    for token in (
+        "not-a-jwt",
+        "x.bad.token",
+        _jwt({**LIVE, "exp": NOW - 3600}),
+        _jwt({**LIVE, "exp": "never"}),
+        _jwt({**LIVE, "role": "anon"}),
+        _jwt({**LIVE, "role": "service_role"}),
+        _jwt({k: v for k, v in LIVE.items() if k != "exp"}),
+        _jwt(["not", "an", "object"]),
+    ):
+        assert verifier.verify(token) is None, token
+    assert len(calls) == 2
+    # A token a few seconds past expiry (clock skew) is still left for Supabase to judge.
+    assert verifier.verify(_jwt({**LIVE, "exp": NOW - 10})) is None and len(calls) == 3
     with pytest.raises(AuthUnavailable):
-        verifier.verify("a.down.token")
+        verifier.verify(down)

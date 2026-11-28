@@ -54,7 +54,12 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
     log_json: bool = False
-    docs_enabled: bool = True
+    # Serve /docs, /redoc and /openapi.json. Unset = on everywhere except production (Stage 4.4: the hosted API
+    # does not publish its schema unless DOCS_ENABLED=true is set on purpose).
+    docs_enabled: bool | None = None
+    # Largest request body accepted, in bytes (Stage 4.4). The biggest legitimate body, a full edition revision
+    # saved from /admin, is well under 1 MB; larger bodies are refused with 413 before any parsing.
+    max_request_body_bytes: int = Field(default=2_000_000, ge=10_000, le=50_000_000)
 
     # --- Phase 3.1 ingestion. All server-side only; never exposed to the frontend. ---
     # TOML file listing the RSS/Atom feeds and newsletters to collect (relative to backend/).
@@ -265,6 +270,18 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env is Environment.PRODUCTION
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        return self.docs_enabled if self.docs_enabled is not None else not self.is_production
+
+    @property
+    def effective_cors_origins(self) -> list[str]:
+        """In production only https origins are honoured (Stage 4.4): a leftover http://localhost origin, such as
+        the development default, never gets cross-origin access to the hosted API."""
+        if not self.is_production:
+            return self.cors_origins
+        return [o for o in self.cors_origins if o.startswith("https://")]
 
     def sqlalchemy_url(self) -> URL | None:
         if self.database_url is None:
