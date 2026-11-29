@@ -168,10 +168,18 @@ def select_shortlist(ranked: list[Evaluated], config: RankingConfig) -> tuple[li
 
     selected.sort(key=rank_key)
     if len(selected) < sl.target:
-        notes.append(
-            f"only {len(selected)} stor{'y' if len(selected) == 1 else 'ies'} met the quality bar "
-            f"(target {sl.target}); the shortlist was not filled with weaker stories"
-        )
+        held_back = sum(1 for e in ranked if e.cluster_id in skipped_for_cap and e not in selected)
+        if held_back:
+            notes.append(
+                f"only {len(selected)} stor{'y' if len(selected) == 1 else 'ies'} shortlisted (target {sl.target}): "
+                f"{held_back} more eligible stor{'y was' if held_back == 1 else 'ies were'} held back by the "
+                "diversity caps (category, organisation, development type or topic); the editor can add them"
+            )
+        else:
+            notes.append(
+                f"only {len(selected)} stor{'y' if len(selected) == 1 else 'ies'} met the quality bar "
+                f"(target {sl.target}); the shortlist was not filled with weaker stories"
+            )
     return selected, notes
 
 

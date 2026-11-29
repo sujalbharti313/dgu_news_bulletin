@@ -9,6 +9,26 @@ itself on free services; your weekly job is only to **review and publish the edi
 2. Open the website's **/admin** page, sign in with the editor account, open the new edition.
 3. Read it. Edit anything wrong, then **Approve** and **Publish**. Nothing is ever published without you.
 
+### Weekly timeline (India time)
+
+| When | What happens by itself |
+|---|---|
+| Monday 00:00 to Sunday 23:59 | News is collected for that week (RSS feeds, arXiv, TLDR AI newsletter) |
+| Every day, from 06:00 | Collection, AI analysis and ranking. GitHub often starts this run several hours late; that is normal |
+| Monday from 06:00 | Last week's edition draft is prepared (retry at 15:00). If the free AI allowance has not finished the week's analysis, it waits, and the draft appears by Wednesday at the latest, marked for extra checking |
+| After you publish | Old working data for that week is cleaned up after a waiting period. Published editions are never deleted |
+
+### Before you press Approve (checklist)
+
+1. Every story has a headline, summary, "why it matters" and a working **source link** to the original article.
+   Click two or three links.
+2. Nothing in a summary goes beyond what the linked article says. If unsure, edit the sentence or remove the story.
+3. The mix is right for students. The system allows at most 5 stories of one kind (for example 5 research papers),
+   so a week can come out with only 5 stories. Use **Add a story from this week’s ranking** to add eligible stories if
+   the week had important news that was left out.
+4. Remove anything off-topic, promotional or older than the week.
+5. Approve, then Publish. If you edit after approving, approve again: approval is tied to the exact version.
+
 ## How you find out about a problem
 
 - **Alert issues (new):** a watchdog checks the system every 6 hours. When something needs you, GitHub emails you
