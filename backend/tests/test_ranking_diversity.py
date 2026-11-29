@@ -75,6 +75,17 @@ def test_weak_stories_never_fill_the_shortlist():
     assert stories[3].selection_note == "not shortlisted: review required"
 
 
+def test_note_says_when_diversity_caps_not_quality_left_the_shortlist_short():
+    # Stage 4.6: week 23-29 Nov 2026 had 89 eligible research papers but a 5-story shortlist; the note must say
+    # the development-type cap did that, not that only 5 stories "met the quality bar".
+    papers = [story(70 - i, f"c{i}", groups=[f"g{i}"], dev="published_research") for i in range(8)]
+    selected, notes = shortlist(papers)
+    cap = CONFIG.shortlist.max_per_development_type
+    assert len(selected) == cap
+    assert any(f"{8 - cap} more eligible stories were held back by the diversity caps" in n for n in notes)
+    assert not any("met the quality bar" in n for n in notes)
+
+
 def test_target_is_respected():
     stories = [story(80 - i, f"c{i}", groups=[f"g{i}"]) for i in range(15)]
     selected, _ = shortlist(stories)
