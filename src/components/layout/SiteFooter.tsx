@@ -48,6 +48,9 @@ export function SiteFooter() {
                   <Link href="/#ask" className="transition hover:text-white">Ask the archive</Link>
                 </li>
                 <li>
+                  <Link href="/privacy" className="transition hover:text-white">Privacy policy</Link>
+                </li>
+                <li>
                   <a href="https://dgu.ac.in" target="_blank" rel="noopener noreferrer" className="transition hover:text-white">
                     dgu.ac.in <span className="sr-only">(opens in a new tab)</span>
                   </a>
