@@ -120,3 +120,14 @@ class StoryCluster(_Frozen):
     content_flags: list[str] = Field(default_factory=list)
     content_is_untrusted: Literal[True] = True
     processing: ProcessingMetadata
+
+
+def story_date(cluster: StoryCluster) -> tuple[datetime | None, str]:
+    """The earliest known date of a story: a publication date, else a newsletter date ("published",
+    "newsletter" or "none"). Collection time is never used as a publication date."""
+    if cluster.earliest_published_at is not None:
+        return cluster.earliest_published_at, "published"
+    dates = [s.newsletter_date for s in cluster.sources if s.newsletter_date is not None]
+    if dates:
+        return min(dates), "newsletter"
+    return None, "none"

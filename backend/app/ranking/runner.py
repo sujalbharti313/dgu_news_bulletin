@@ -39,6 +39,7 @@ from app.intelligence.runner import log_admin_alert
 from app.intelligence.store import AnalysisRecord
 from app.models.enums import IngestionJobStatus
 from app.processing.contract import StoryCluster
+from app.processing.contract import story_date as event_date
 from app.ranking.config import (
     RankingConfig,
     RankingConfigError,
@@ -291,7 +292,7 @@ class RankingRunner:
         return report
 
     # ------------------------------------------------------------------------------------------------------
-    def _candidates(self, clusters, records, stored):
+    def _candidates(self, clusters, records, stored, window: EditionWindow | None = None):
         s = self.settings
         pending: list[PendingStory] = []
         excluded: list[ExcludedStory] = []
@@ -299,6 +300,13 @@ class RankingRunner:
         states: list[StoryState] = []
         for c in clusters:
             rec = records.get(c.cluster_id)
+            old = self._dated_before_window(c, window)
+            if old is not None and (rec is None or rec.status == "quota_limited"):
+                # Collected this week but dated long before it (e.g. a newsletter backlog). The out-of-window gate
+                # would reject it after analysis, so it is not analysed (no quota spent) and does not hold the
+                # ranking open as "pending".
+                excluded.append(ExcludedStory(story_cluster_id=c.cluster_id, reason="out_of_window", detail=old))
+                continue
             if rec is None:
                 pending.append(
                     PendingStory(
@@ -619,7 +627,7 @@ class RankingRunner:
         clusters = [c for c in all_clusters.values() if in_window(c, window)]
         records = {r.cluster_id: r for r in self.analyses_source()}
         stored = self.store.load_verifications([c.cluster_id for c in clusters])
-        states, pending, excluded, failed = self._candidates(clusters, records, stored)
+        states, pending, excluded, failed = self._candidates(clusters, records, stored, window)
 
         await self._embed(report, states, retry_failed, now)
         self._retrieve(states, records, window, config, failed)
@@ -903,6 +911,24 @@ class RankingRunner:
             ranking_explanation=f"Not ranked yet (technical, not an editorial decision): {detail}",
         )
 
+    def _dated_before_window(self, cluster: StoryCluster, window: EditionWindow | None) -> str | None:
+        """Why the story is too old for this edition (dated more than `late_arrival_days` before the week), or
+        None. Mirrors the out-of-window gate, which rejects such stories even after analysis."""
+        if window is None:
+            return None
+        moment, basis = event_date(cluster)
+        if moment is None:
+            return None
+        local = window.local_date(moment)
+        days = (window.start_date - local).days
+        if days <= self.config.timeliness.late_arrival_days:
+            return None
+        kind = "newsletter date" if basis == "newsletter" else "published"
+        return (
+            f"{kind.capitalize()} {local.isoformat()}, {days} days before the edition week: older news is not "
+            "presented as current, so it was not analysed or ranked."
+        )
+
     def _excluded_record(self, x: ExcludedStory, clusters, ranking_v, verification_v, window, run_id):
         cluster = next(c for c in clusters if c.cluster_id == x.story_cluster_id)
         now = self.clock()
@@ -918,7 +944,7 @@ class RankingRunner:
             evaluated_at=now,
             expires_at=now + timedelta(days=self.settings.ranking_retention_days),
             source_count=cluster.source_count,
-            review_flags=["insufficient_source_text"],
+            review_flags=[x.reason],
             ranking_explanation=x.detail,
             embedding_status="not_applicable",
             evaluation_status="not_applicable",

@@ -27,7 +27,7 @@
 #   reviewed_on = "2026-11-19"
 #   notes = "Why: original reporting, named authors, corrections policy."
 
-version = "1"
+version = "2"
 
 [[sources]]
 domain = "arxiv.org"
@@ -63,6 +63,40 @@ level = "primary"
 organisation = "Google Research"
 reviewed_on = "2026-11-19"
 notes = "Google Research's own blog: primary source for its research announcements."
+
+[[sources]]
+domain = "deepmind.google"
+source_key = "google-deepmind-blog"
+kind = "official_channel"
+level = "primary"
+organisation = "Google DeepMind"
+reviewed_on = "2026-12-01"
+notes = "Google DeepMind's own blog: primary source for its research and product announcements."
+
+[[sources]]
+domain = "microsoft.com"
+source_key = "microsoft-research-blog"
+kind = "official_channel"
+level = "primary"
+organisation = "Microsoft"
+reviewed_on = "2026-12-01"
+notes = "Microsoft's own site (including the Microsoft Research blog): primary for its own announcements."
+
+[[sources]]
+domain = "technologyreview.com"
+source_key = "mit-technology-review-ai"
+kind = "news_outlet"
+level = "established"
+reviewed_on = "2026-12-01"
+notes = "MIT Technology Review: original reporting with named authors and an editorial team."
+
+[[sources]]
+domain = "techcrunch.com"
+source_key = "techcrunch-ai"
+kind = "news_outlet"
+level = "established"
+reviewed_on = "2026-12-01"
+notes = "TechCrunch: technology news outlet with named reporters; covers startup and funding news."
 
 [[sources]]
 source_key = "tldr-ai"

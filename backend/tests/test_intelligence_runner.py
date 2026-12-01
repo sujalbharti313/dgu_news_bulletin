@@ -7,6 +7,7 @@ from app.intelligence.quota import MemoryUsageLedger, next_reset
 from tests.intelligence_helpers import (
     FUNDING,
     INDIA,
+    NEWS_REPORT,
     PAPER,
     POLICY,
     FakeProvider,
@@ -189,9 +190,39 @@ def test_run_limit_goes_to_older_stories_first_so_a_finished_week_completes():
     provider = FakeProvider(grounded)
     pair = clusters([POLICY, PAPER])
     poorer = min(pair, key=lambda c: build_evidence(c).word_count)
-    older = poorer.model_copy(update={"first_collected_at": poorer.first_collected_at - timedelta(days=3)})
+    older = poorer.model_copy(
+        update={"first_collected_at": poorer.first_collected_at - timedelta(days=8)}
+    )  # the previous edition week
     newer = [c for c in pair if c.cluster_id != poorer.cluster_id]
     runner, _ = make_runner([*newer, older], provider, settings=ai_settings(ai_max_stories_per_run=1))
     report = runner.run()
     assert len(provider.requests) == 1 and report.counts["deferred_by_run_limit"] == 1
     assert older.title in provider.requests[0].messages[1].content
+
+
+def test_news_is_analysed_before_arxiv_papers_of_the_same_week():
+    # Dec 2026: ~50 arXiv papers a day used up the free quota before the TLDR news was analysed.
+    provider = FakeProvider(grounded)
+    pair = clusters([PAPER, NEWS_REPORT])
+    paper = next(c for c in pair if c.sources[0].source_key == "arxiv")
+    news = next(c for c in pair if c is not paper)
+    runner, _ = make_runner(
+        [paper, news], provider, settings=ai_settings(ai_max_stories_per_run=1, ai_low_priority_sources="arxiv")
+    )
+    report = runner.run()
+    assert len(provider.requests) == 1 and report.counts["deferred_by_run_limit"] == 1
+    assert news.title in provider.requests[0].messages[1].content
+
+
+def test_stories_too_old_for_any_edition_are_never_sent():
+    # Dec 2026: after the Gmail outage, a backlog of month-old newsletter items used up the free quota.
+    provider = FakeProvider(grounded)
+    (old,) = clusters([NEWS_REPORT])
+    old = old.model_copy(update={"earliest_published_at": NOW - timedelta(days=20)})
+    runner, store = make_runner([old], provider, settings=ai_settings(ai_skip_older_than_days=14))
+    report = runner.run()
+    assert provider.requests == [] and report.counts["skipped_too_old"] == 1
+    # 0 turns the guard off.
+    runner, _ = make_runner([old], provider, settings=ai_settings(ai_skip_older_than_days=0))
+    runner.run()
+    assert len(provider.requests) == 1

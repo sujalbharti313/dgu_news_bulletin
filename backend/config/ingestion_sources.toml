@@ -51,8 +51,47 @@ name = "Google Research Blog"
 category = "research"
 publisher = "Google Research"
 url = "https://research.google/blog/rss/"
-enabled = false
-notes = "Enable after a successful dry run."
+notes = "Enabled 2026-12-01: feed checked (valid RSS, recent posts). Items carry only a category label as description."
+
+# AI news feeds added 2026-12-01 so each edition has industry news, not only papers. Each feed was fetched on
+# 2026-12-01 and returned a valid RSS feed with recent posts.
+
+[[sources]]
+key = "google-deepmind-blog"
+type = "rss"
+name = "Google DeepMind Blog"
+category = "official"
+publisher = "Google DeepMind"
+url = "https://deepmind.google/blog/rss.xml"
+max_items = 20
+notes = "About half of the items have no description; those are skipped by Stage 3.3 as too thin."
+
+[[sources]]
+key = "microsoft-research-blog"
+type = "rss"
+name = "Microsoft Research Blog"
+category = "official"
+publisher = "Microsoft Research"
+url = "https://www.microsoft.com/en-us/research/feed/"
+max_items = 20
+
+[[sources]]
+key = "mit-technology-review-ai"
+type = "rss"
+name = "MIT Technology Review: Artificial intelligence"
+category = "news"
+publisher = "MIT Technology Review"
+url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+max_items = 20
+
+[[sources]]
+key = "techcrunch-ai"
+type = "rss"
+name = "TechCrunch: AI"
+category = "news"
+publisher = "TechCrunch"
+url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+max_items = 20
 
 # Indian AI research and government sources: add verified feeds here, for example
 #

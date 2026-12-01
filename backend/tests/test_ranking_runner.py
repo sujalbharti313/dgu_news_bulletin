@@ -342,3 +342,20 @@ def test_dimension_mismatch_with_the_database_fails_cleanly():
     runner, store = make_ranker(clusters, records, settings=ranking_settings(embedding_dimensions=1536))
     report = runner.run(week=WEEK)
     assert report.status == "failed" and "EMBEDDING_DIMENSIONS" in report.reason and store.runs == {}
+
+
+def test_unanalysed_backlog_dated_long_before_the_week_is_excluded_not_pending():
+    # Dec 2026: newsletters from a Gmail outage arrived weeks late. They are too old for this edition, so they
+    # must not hold the ranking open as "pending" (they are never sent to the model either).
+    clusters, records = analysed([PAPER, INDIA])
+    paper, india = cluster_of(clusters, PAPER), cluster_of(clusters, INDIA)
+    old_paper = paper.model_copy(update={"earliest_published_at": NOW - timedelta(days=30)})
+    clusters = [old_paper if c.cluster_id == paper.cluster_id else c for c in clusters]
+    records = [r for r in records if r.cluster_id != paper.cluster_id]  # never analysed
+    runner, _ = make_ranker(clusters, records)
+    report = runner.run(week=WEEK)
+    assert report.result.pending == []
+    excluded = {x.story_cluster_id: x for x in report.result.excluded}
+    assert excluded[paper.cluster_id].reason == "out_of_window"
+    assert "days before the edition week" in excluded[paper.cluster_id].detail
+    assert india.cluster_id not in excluded
