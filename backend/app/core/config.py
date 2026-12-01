@@ -132,6 +132,12 @@ class Settings(BaseSettings):
     # A story that keeps failing is retried at most this many times (then left for a manual --retry-failed).
     ai_max_attempts_per_story: int = Field(default=3, ge=1, le=10)
     ai_retry_delay_minutes: int = Field(default=30, ge=1, le=1440)
+    # Stories dated (publication or newsletter date) more than this many days ago are too old for any edition
+    # and are never sent to the model, so the free quota is not spent on a backlog. 0 = analyse everything.
+    ai_skip_older_than_days: int = Field(default=14, ge=0, le=365)
+    # Sources analysed after every other source of the same week (bulk feeds such as arXiv), so news is
+    # analysed first when the daily free quota is short. Comma-separated ingestion source keys.
+    ai_low_priority_sources: str = "arxiv-cs-ai"
     # Clusters with fewer distinct words of source text than this are not sent to the model.
     ai_min_evidence_words: int = Field(default=12, ge=0, le=500)
     # Sources per story sent to the model (copies and duplicates are dropped first).

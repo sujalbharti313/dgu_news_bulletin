@@ -18,8 +18,9 @@ import uuid
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.core.config import Settings
 from app.intelligence.categories import CategorySet, load_categories
@@ -33,9 +34,32 @@ from app.intelligence.providers.gemini import MISSING_KEY
 from app.intelligence.quota import MemoryUsageLedger, UsageLedger, next_reset
 from app.intelligence.store import AnalysisRecord, AnalysisStore, SchemaNotReady
 from app.models.enums import AnalysisStatus, IngestionJobStatus
-from app.processing.contract import StoryCluster
+from app.processing.contract import StoryCluster, story_date
 
 logger = logging.getLogger("app.intelligence")
+
+EDITION_TZ = ZoneInfo("Asia/Kolkata")
+
+
+def too_old(cluster: StoryCluster, now: datetime, max_age_days: int) -> bool:
+    """Dated more than `max_age_days` before now: too old for any edition. Undated stories are never too old."""
+    if max_age_days <= 0:
+        return False
+    moment, _ = story_date(cluster)
+    return moment is not None and now - moment > timedelta(days=max_age_days)
+
+
+def week_of(moment: datetime) -> date:
+    """Monday of the edition week (Asia/Kolkata) a moment falls in."""
+    local = moment.astimezone(EDITION_TZ).date()
+    return local - timedelta(days=local.weekday())
+
+
+def is_bulk(cluster: StoryCluster, low_priority: set[str]) -> bool:
+    """Every source of the story is a low-priority bulk feed (e.g. arXiv)."""
+    return bool(low_priority) and all(ref.source_key in low_priority for ref in cluster.sources)
+
+
 DONE = {AnalysisStatus.COMPLETED, AnalysisStatus.NEEDS_REVIEW, AnalysisStatus.INSUFFICIENT_EVIDENCE}
 RETRYABLE = {AnalysisStatus.FAILED, AnalysisStatus.INVALID_OUTPUT}
 USABLE = [AnalysisStatus.COMPLETED.value, AnalysisStatus.NEEDS_REVIEW.value]
@@ -243,15 +267,21 @@ class AnalysisRunner:
             decision = needs_work(
                 c, state, key=key, now=now, max_attempts=s.ai_max_attempts_per_story, retry_failed=retry_failed
             )
+            if decision in ("new", "changed", "retry", "resume") and too_old(c, now, s.ai_skip_older_than_days):
+                decision = "skipped_too_old"  # no request: too old for any edition (Stage 3.4 excludes it)
             counts[decision] += 1
             if decision in ("new", "changed", "retry", "resume"):
                 todo.append((c, state))
-        # Older stories go first (by the day they were first collected), so a finished week is analysed before
-        # the new week's stories and its ranking and edition can complete. Within a day, stories with the most
-        # source text go first, so the run limit is spent where the model can do real work. Stories too thin
-        # to send cost no request and never use up the run limit.
+        # Order: (1) older edition weeks first (by when the story was first collected), so a finished week is
+        # analysed before the new week's stories and its ranking and edition can complete; (2) within a week,
+        # news before bulk sources such as arXiv, so the daily free quota reaches the news first; (3) stories
+        # with the most source text first, so the run limit is spent where the model can do real work. Stories
+        # too thin to send cost no request and never use up the run limit.
+        low = {k.strip() for k in s.ai_low_priority_sources.split(",") if k.strip()}
         words = {c.cluster_id: build_evidence(c).word_count for c, _ in todo}
-        todo.sort(key=lambda t: (t[0].first_collected_at.date(), -words[t[0].cluster_id]))  # stable for ties
+        todo.sort(
+            key=lambda t: (week_of(t[0].first_collected_at), is_bulk(t[0], low), -words[t[0].cluster_id])
+        )  # stable for ties
         rich = [t for t in todo if words[t[0].cluster_id] >= s.ai_min_evidence_words]
         thin = [t for t in todo if words[t[0].cluster_id] < s.ai_min_evidence_words]
         cap = min(limit or s.ai_max_stories_per_run, s.ai_max_stories_per_run)

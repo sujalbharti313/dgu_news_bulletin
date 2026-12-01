@@ -227,10 +227,11 @@ class PendingStory(_Frozen):
 
 
 class ExcludedStory(_Frozen):
-    """Evaluated but not rankable: Stage 3.3 had too little source text to analyse it. Kept for inspection."""
+    """Evaluated but not rankable: Stage 3.3 had too little source text to analyse it, or the story is dated long
+    before the edition week (not analysed at all). Kept for inspection."""
 
     story_cluster_id: uuid.UUID
-    reason: Literal["insufficient_source_text"]
+    reason: Literal["insufficient_source_text", "out_of_window"]
     detail: str
 
 

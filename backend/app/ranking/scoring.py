@@ -17,7 +17,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.intelligence.contract import StoryAnalysis
-from app.processing.contract import StoryCluster
+from app.processing.contract import StoryCluster, story_date
 from app.ranking.config import DIMENSIONS, RankingConfig
 from app.ranking.contract import FinalScores, Timing, Verification
 from app.ranking.semantic import EvaluationDraft
@@ -46,12 +46,7 @@ class TimelinessResult:
 def event_date(cluster: StoryCluster) -> tuple[datetime | None, str]:
     """The earliest known date: a publication date, else a newsletter date. Collection time is never used as a
     publication date."""
-    if cluster.earliest_published_at is not None:
-        return cluster.earliest_published_at, "published"
-    dates = [s.newsletter_date for s in cluster.sources if s.newsletter_date is not None]
-    if dates:
-        return min(dates), "newsletter"
-    return None, "none"
+    return story_date(cluster)
 
 
 def timeliness(cluster: StoryCluster, window: EditionWindow, config: RankingConfig) -> TimelinessResult:
