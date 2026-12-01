@@ -5,7 +5,7 @@
 # results computed under different rules are never mixed up. The file is validated strictly at start-up
 # (weights must sum to 1, thresholds must be ordered, unknown keys are rejected).
 
-version = "3.4.2"
+version = "3.4.3"
 
 # --- Final editorial score -------------------------------------------------------------------------------
 # Final score = sum(dimension score x weight). Every dimension is 0-100, so the final score is 0-100.
@@ -178,6 +178,8 @@ max_per_category = 5
 max_per_organisation = 2
 # At most this many stories of the same Stage 3.3 development type (release, funding, policy, ...).
 max_per_development_type = 5
+# Tighter caps for some development types. At most 3 research papers per edition, so news gets room too.
+development_type_caps = { published_research = 3 }
 # At most this many stories on one topic (pairwise similarity >= semantic.topic_similarity).
 max_per_topic = 2
 # Stories at or above this score are kept even when their category or organisation cap is reached.

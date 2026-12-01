@@ -51,7 +51,7 @@ def test_full_week_ranking_totals_and_contract():
     assert t.evaluated == t.eligible + t.review_required + t.ineligible
     assert t.shortlisted == len(r.shortlist) == len(r.ranked_candidate_ids) <= 10
     assert r.edition["startDate"] == "2026-11-02" and r.edition["timezone"] == "Asia/Kolkata"
-    assert r.ranking_config_version.startswith("3.4.2+") and r.verification_config_version
+    assert r.ranking_config_version.startswith("3.4.3+") and r.verification_config_version
     assert r.externally_fact_checked is False
     # The stored JSON is the same contract, and validates.
     stored = next(iter(store.runs.values()))

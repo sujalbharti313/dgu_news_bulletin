@@ -80,10 +80,23 @@ def test_note_says_when_diversity_caps_not_quality_left_the_shortlist_short():
     # the development-type cap did that, not that only 5 stories "met the quality bar".
     papers = [story(70 - i, f"c{i}", groups=[f"g{i}"], dev="published_research") for i in range(8)]
     selected, notes = shortlist(papers)
-    cap = CONFIG.shortlist.max_per_development_type
+    cap = CONFIG.shortlist.type_cap("published_research")
     assert len(selected) == cap
     assert any(f"{8 - cap} more eligible stories were held back by the diversity caps" in n for n in notes)
     assert not any("met the quality bar" in n for n in notes)
+
+
+def test_research_papers_are_capped_at_three_so_news_gets_room():
+    # Dec 2026: editions were almost all arXiv papers; research has its own tighter cap of 3.
+    assert CONFIG.shortlist.type_cap("published_research") == 3
+    assert CONFIG.shortlist.type_cap("product_release") == CONFIG.shortlist.max_per_development_type
+    papers = [story(80 - i, f"r{i}", groups=[f"p{i}"], dev="published_research") for i in range(6)]
+    news = [story(60 - i, f"n{i}", groups=[f"n{i}"], dev="product_release") for i in range(6)]
+    selected, _ = shortlist(papers + news)
+    assert sum(1 for s in selected if s.development_type == "published_research") == 3
+    releases = sum(1 for s in selected if s.development_type == "product_release")
+    assert releases == CONFIG.shortlist.max_per_development_type
+    assert "already 3 stories of type 'published research'" in papers[3].selection_note
 
 
 def test_target_is_respected():
