@@ -1,8 +1,11 @@
+import Link from "next/link";
 import { Reveal } from "@/components/motion/Reveal";
 import { ExternalLink } from "@/components/ui/ExternalLink";
-import type { IndiaEntry } from "@/lib/types";
+import { formatDate } from "@/lib/format";
+import type { IndiaEntry, Story } from "@/lib/types";
 
-export function IndiaAISection({ entries }: { entries: IndiaEntry[] }) {
+/** India-related stories from this week's edition (when there are any) above the fixed ecosystem guide. */
+export function IndiaAISection({ entries, weekly = [] }: { entries: IndiaEntry[]; weekly?: Story[] }) {
   return (
     <section id="india" aria-labelledby="india-title" className="relative overflow-hidden bg-white py-24 sm:py-32">
       <div className="shell grid gap-14 lg:grid-cols-12">
@@ -20,13 +23,37 @@ export function IndiaAISection({ entries }: { entries: IndiaEntry[] }) {
               </span>
             </h2>
             <p className="mt-8 max-w-md text-lg leading-relaxed text-ink-muted">
-              Who is building AI for India’s languages, infrastructure and public services. Each entry links to the
-              organisation’s own site. Dated developments will appear here as the live feed verifies them.
+              Who is building AI for India’s languages, infrastructure and public services.{" "}
+              {weekly.length > 0
+                ? "This week’s India-related stories come first, then the organisations to know, each linking to its own site."
+                : "No India-related story made this week’s edition, so here are the organisations to know, each linking to its own site."}
             </p>
           </div>
         </div>
 
-        <ol className="lg:col-span-7">
+        <div className="lg:col-span-7">
+        {weekly.length > 0 && (
+          <div className="mb-12">
+            <p className="eyebrow text-ink">This week in India × AI</p>
+            <ol className="mt-4">
+              {weekly.map((story) => (
+                <Reveal as="li" key={story.slug} className="border-t border-line py-6 last:border-b">
+                  <Link href={`/stories/${story.slug}`} className="group block on-light">
+                    <span className="text-sm text-ink-muted">
+                      {story.sourceName} · <time dateTime={story.publishedAt}>{formatDate(story.publishedAt)}</time>
+                    </span>
+                    <span className="display mt-2 block text-[clamp(1.5rem,3vw,2.25rem)] leading-tight text-ink transition-colors group-hover:text-purple">
+                      {story.headline}
+                    </span>
+                    <span className="mt-2 block max-w-[52ch] leading-relaxed text-ink-muted">{story.dek}</span>
+                  </Link>
+                </Reveal>
+              ))}
+            </ol>
+            <p className="eyebrow mt-12 text-ink">Organisations to know</p>
+          </div>
+        )}
+        <ol>
           {entries.map((entry, i) => (
             <Reveal as="li" key={entry.id} delay={i * 0.05} className="group border-t border-line py-8 last:border-b">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -41,6 +68,7 @@ export function IndiaAISection({ entries }: { entries: IndiaEntry[] }) {
             </Reveal>
           ))}
         </ol>
+        </div>
       </div>
     </section>
   );

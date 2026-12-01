@@ -22,6 +22,7 @@ import {
   getStories,
   getTools,
 } from "@/lib/api";
+import { weeklyIndia, weeklyResearch, weeklySignals } from "@/lib/weekly";
 
 export default async function HomePage() {
   const [current, editions, allStories, briefing, tools, papers, india, careers, campus] = await Promise.all([
@@ -35,6 +36,12 @@ export default async function HomePage() {
     getCareerSignals(),
     getCampusItems(),
   ]);
+
+  // Research, India and Career sections follow the current published edition (live stories only).
+  const weekStories = current.ok ? current.data.stories.filter((s) => s.provenance === "live") : [];
+  const weekResearch = weeklyResearch(weekStories);
+  const weekIndia = weeklyIndia(weekStories);
+  const weekSignals = weeklySignals(weekStories);
 
   return (
     <main id="main">
@@ -56,9 +63,15 @@ export default async function HomePage() {
       )}
 
       {tools.ok && tools.data.length > 0 && <ToolRadar tools={tools.data} categories={toolCategories} />}
-      {papers.ok && papers.data.length > 0 && <ResearchRadar papers={papers.data} />}
-      {india.ok && india.data.length > 0 && <IndiaAISection entries={india.data} />}
-      {careers.ok && careers.data.length > 0 && <CareerSignal signals={careers.data} />}
+      {(weekResearch.length > 0 || (papers.ok && papers.data.length > 0)) && (
+        <ResearchRadar papers={papers.ok ? papers.data : []} weekly={weekResearch} />
+      )}
+      {(weekIndia.length > 0 || (india.ok && india.data.length > 0)) && (
+        <IndiaAISection entries={india.ok ? india.data : []} weekly={weekIndia} />
+      )}
+      {(weekSignals.length > 0 || (careers.ok && careers.data.length > 0)) && (
+        <CareerSignal signals={careers.ok ? careers.data : []} weekly={weekSignals} />
+      )}
       {briefing.ok && <AudioBriefing briefing={briefing.data} />}
       <ArchiveSearch stories={allStories.ok ? allStories.data : []} />
       {campus.ok && campus.data.length > 0 && <CampusAI items={campus.data} />}

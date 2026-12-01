@@ -100,9 +100,9 @@ def select_shortlist(ranked: list[Evaluated], config: RankingConfig) -> tuple[li
             e.selection_note = f"not shortlisted: already {sl.max_per_organisation} stories about {e.organisation}"
             skipped_for_cap.add(e.cluster_id)
             continue
-        if not exceptional and per_type[e.development_type] >= sl.max_per_development_type:
+        if not exceptional and per_type[e.development_type] >= sl.type_cap(e.development_type):
             e.selection_note = (
-                f"not shortlisted: already {sl.max_per_development_type} stories of type "
+                f"not shortlisted: already {sl.type_cap(e.development_type)} stories of type "
                 f"'{e.development_type.replace('_', ' ')}'"
             )
             skipped_for_cap.add(e.cluster_id)
@@ -134,7 +134,7 @@ def select_shortlist(ranked: list[Evaluated], config: RankingConfig) -> tuple[li
             and group in e.coverage_groups
             and e.cluster_id not in skipped_for_cap
             and not (_org(e) and per_org[_org(e)] >= sl.max_per_organisation)
-            and per_type[e.development_type] < sl.max_per_development_type
+            and per_type[e.development_type] < sl.type_cap(e.development_type)
             and sum(1 for s in selected if _same_topic(e, s, topic)) < sl.max_per_topic
         ]
         if not pool:

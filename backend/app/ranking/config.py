@@ -207,10 +207,24 @@ class Shortlist(_Strict):
     max_per_category: int = Field(ge=1, le=50)
     max_per_organisation: int = Field(ge=1, le=50)
     max_per_development_type: int = Field(ge=1, le=50)
+    # Tighter caps for named development types (e.g. published_research = 3), overriding the default above.
+    development_type_caps: dict[str, int] = Field(default_factory=dict)
     max_per_topic: int = Field(ge=1, le=50)
     exceptional_score: int = Field(ge=0, le=100)
     coverage_swap_margin: int = Field(ge=0, le=50)
     coverage_groups: dict[str, list[str]] = Field(default_factory=dict)
+
+    @field_validator("development_type_caps")
+    @classmethod
+    def _type_caps(cls, value: dict[str, int]) -> dict[str, int]:
+        for name, cap in value.items():
+            if not 1 <= cap <= 50:
+                raise ValueError(f"development type cap for {name!r} must be between 1 and 50")
+        return value
+
+    def type_cap(self, development_type: str) -> int:
+        """The most stories of one development type the shortlist takes."""
+        return self.development_type_caps.get(development_type, self.max_per_development_type)
 
     @field_validator("coverage_groups")
     @classmethod
