@@ -208,6 +208,26 @@ def _job_row(job: IngestionJob, stage: str, now: datetime, th: Thresholds) -> di
     }
 
 
+def _mark_resolved(rows: list[dict], jobs: list[IngestionJob]) -> None:
+    """A failed run that a later run of the same job and source completed is history, not an open problem:
+    show it as RESOLVED ("Fixed later") so the jobs table does not keep asking for action that is no longer
+    needed. A failure with no later success keeps its FAILED / RECOVERY_REQUIRED state."""
+    last_success: dict[tuple[str, str | None], datetime] = {}
+    for j in jobs:
+        if j.status == IngestionJobStatus.SUCCEEDED and j.created_at is not None:
+            key = (j.job_type, j.source_key)
+            if key not in last_success or j.created_at > last_success[key]:
+                last_success[key] = j.created_at
+    created = {str(j.id): j.created_at for j in jobs}
+    for row in rows:
+        if row["status"] != IngestionJobStatus.FAILED:
+            continue
+        done = last_success.get((row["jobType"], row["sourceKey"]))
+        at = created.get(row["id"])
+        if done is not None and at is not None and done > at:
+            row["state"] = "RESOLVED"
+
+
 def collect_db_status(
     db: Database,
     now: datetime | None = None,
@@ -271,6 +291,7 @@ def _stage_checks(report: Report, jobs: list[IngestionJob], now: datetime, th: T
         for j in jobs
         if j.status != IngestionJobStatus.SKIPPED
     ][:30]
+    _mark_resolved(report.recent_jobs, jobs)
 
     # Is the daily pipeline running at all? Collection and processing write a row on every run.
     activity = [

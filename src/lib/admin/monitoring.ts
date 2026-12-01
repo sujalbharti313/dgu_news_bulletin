@@ -85,6 +85,7 @@ const STATE: Record<string, string> = {
   CANCELLED: "Cancelled",
   SKIPPED: "Skipped",
   RECOVERY_REQUIRED: "Needs action",
+  RESOLVED: "Fixed later",
 };
 
 const CATEGORY: Record<string, string> = {

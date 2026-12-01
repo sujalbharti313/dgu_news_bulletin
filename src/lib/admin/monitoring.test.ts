@@ -15,6 +15,7 @@ test("findings are sorted most severe first, then by key", () => {
 test("plain-language labels, with unknown values passed through", () => {
   assert.equal(overallLabel("down"), "Not working");
   assert.equal(stateLabel("RECOVERY_REQUIRED"), "Needs action");
+  assert.equal(stateLabel("RESOLVED"), "Fixed later");
   assert.equal(stateLabel("SOMETHING"), "SOMETHING");
   assert.equal(categoryLabel("auth"), "Sign-in refused");
   assert.equal(categoryLabel(null), "");

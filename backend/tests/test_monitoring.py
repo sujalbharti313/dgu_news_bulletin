@@ -548,6 +548,18 @@ def test_stuck_job_is_recovery_required_never_completed(db_session):
 
 
 @pytest.mark.usefixtures("engine")
+def test_failure_fixed_by_a_later_run_shows_as_resolved_not_needs_action(db_session):
+    healthy_day(db_session)
+    old = job(db_session, "newsletter_import", "failed", key="tldr-ai", minutes_ago=60 * 40, error=GMAIL_REFUSED)
+    job(db_session, "newsletter_import", "succeeded", key="tldr-ai", minutes_ago=60 * 20)
+    other = job(db_session, "newsletter_import", "failed", key="other-letter", minutes_ago=60, error=GMAIL_REFUSED)
+    rows = {j["id"]: j for j in status_for(db_session).recent_jobs}
+    assert rows[str(old.id)]["state"] == "RESOLVED"
+    assert rows[str(other.id)]["state"] == "RECOVERY_REQUIRED"  # no later success: still needs a person
+    assert old.status == "failed"  # the record itself is untouched
+
+
+@pytest.mark.usefixtures("engine")
 def test_gmail_sign_in_failure_is_one_clear_high_alert(db_session):
     healthy_day(db_session, minutes_ago=60 * 30)
     job(db_session, "source_fetch", "succeeded", key="feed-a", minutes_ago=60)
