@@ -15,9 +15,26 @@ export function SiteFooter() {
               <span className="text-lilac">Then build what’s next.</span>
             </p>
             <div className="mt-10 flex flex-wrap items-center gap-5">
-              <UniversityLogo />
+              <a
+                href="https://dgu.ac.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="DBS Global University official website (opens in a new tab)"
+                className="rounded-[10px] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yellow"
+              >
+                <UniversityLogo />
+              </a>
               <p className="max-w-sm text-sm leading-relaxed text-white/60">
-                AI//CAMPUS is designed for the DBS Global University community in Dehradun, India. It is a student-focused
+                AI//CAMPUS is designed for the{" "}
+                <a
+                  href="https://dgu.ac.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-white/85 underline decoration-yellow/70 decoration-1 underline-offset-4 transition hover:text-white"
+                >
+                  DBS Global University<span className="sr-only"> (opens in a new tab)</span>
+                </a>{" "}
+                community in Dehradun, India. It is a student-focused
                 bulletin and is not an official university communication unless a story says so.
               </p>
             </div>
