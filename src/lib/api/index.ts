@@ -37,18 +37,29 @@ async function load<T>(live: () => Promise<T>, sample: () => T): Promise<DataRes
 
 const byDateDesc = (a: Story, b: Story) => b.publishedAt.localeCompare(a.publishedAt);
 
-export function getEditions() {
-  return load<Edition[]>(
+/**
+ * The public site shows only the latest published edition: when a new week is published, the previous week
+ * disappears from the home page, archive, search and story pages. Older editions stay in the database.
+ */
+export async function getEditions(): Promise<DataResult<Edition[]>> {
+  const all = await load<Edition[]>(
     () => apiGetAll<Edition>("/api/v1/editions"),
-    () => [...sampleEditions].sort((a, b) => b.weekOf.localeCompare(a.weekOf)),
+    () => [...sampleEditions],
   );
+  if (!all.ok) return all;
+  return { ...all, data: latestOnly(all.data) };
 }
 
-export function getStories(editionId?: string) {
-  const query = editionId ? `?edition=${encodeURIComponent(editionId)}` : "";
+/** Stories of the latest published edition (or of `editionId`, when it is that edition). */
+export async function getStories(editionId?: string): Promise<DataResult<Story[]>> {
+  const editions = await getEditions();
+  if (!editions.ok) return editions;
+  const latest = editions.data[0];
+  if (!latest || (editionId && editionId !== latest.id)) return { ok: true, source: editions.source, data: [] };
+  const query = `?edition=${encodeURIComponent(latest.id)}`;
   return load<Story[]>(
     () => apiGetAll<Story>(`/api/v1/stories${query}`),
-    () => sampleStories.filter((s) => !editionId || s.editionId === editionId).sort(byDateDesc),
+    () => sampleStories.filter((s) => s.editionId === latest.id).sort(byDateDesc),
   );
 }
 
@@ -81,11 +92,21 @@ export async function getStory(slug: string): Promise<DataResult<Story | null>> 
   }
   try {
     const story = await apiGet<Story>(`/api/v1/stories/${encodeURIComponent(slug)}`);
+    const editions = await getEditions();
+    if (!editions.ok) return editions;
+    // A story from an older edition is no longer shown on the site.
+    if (story.editionId !== editions.data[0]?.id) return { ok: true, source: "live", data: null };
     return { ok: true, source: "live", data: story };
   } catch (err) {
     if (err instanceof NotFoundError) return { ok: true, source: "live", data: null };
     return { ok: false, error: err instanceof Error ? err.message : "Unknown error" };
   }
+}
+
+/** The newest edition only (by week), as a one-item list; empty when nothing is published. */
+export function latestOnly(editions: Edition[]): Edition[] {
+  const sorted = [...editions].sort((a, b) => b.weekOf.localeCompare(a.weekOf));
+  return sorted.slice(0, 1);
 }
 
 export function getLatestBriefing() {
