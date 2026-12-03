@@ -31,7 +31,9 @@ on:
       steps:
         description: "Which steps to run"
         type: choice
-        options: [all, edition, cleanup]
+        # rank-last-week: re-rank the last complete week only (e.g. after late news was analysed), then an admin
+        # clicks Regenerate on that week's edition to rebuild it from the new ranking. Nothing else runs.
+        options: [all, edition, cleanup, rank-last-week]
         default: all
 
 permissions:
@@ -65,6 +67,7 @@ jobs:
       RANKING_MAX_EVALUATIONS_PER_RUN: "50"
       ONLY_EDITION: ${{ github.event.schedule == '30 9 * * 1' || inputs.steps == 'edition' }}
       ONLY_CLEANUP: ${{ inputs.steps == 'cleanup' }}
+      ONLY_RANK_LAST: ${{ inputs.steps == 'rank-last-week' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -88,7 +91,7 @@ jobs:
       # The edition runs first, while the day's free Gemini quota is untouched: composing it needs only a few
       # requests, but the daily analysis and ranking below can use up the rest of the quota.
       - name: "Stage 3.5: weekly edition"
-        if: steps.config.outputs.skip != 'true' && env.ONLY_CLEANUP != 'true'
+        if: steps.config.outputs.skip != 'true' && env.ONLY_CLEANUP != 'true' && env.ONLY_RANK_LAST != 'true'
         run: |
           # A failed edition must not stop the daily news pipeline below; the Report step fails the run instead.
           set +e; python -m scripts.edition scheduled; code=$?; set -e
@@ -96,7 +99,9 @@ jobs:
           echo "edition_code=$code" >> "$GITHUB_ENV"
 
       - name: "Stage 3.1-3.4: collect, process, analyse, rank this week"
-        if: steps.config.outputs.skip != 'true' && env.ONLY_EDITION != 'true' && env.ONLY_CLEANUP != 'true'
+        if: >-
+          steps.config.outputs.skip != 'true' && env.ONLY_EDITION != 'true' && env.ONLY_CLEANUP != 'true'
+          && env.ONLY_RANK_LAST != 'true'
         run: |
           problems=0
           # exit 0 = ok, 1 = partial (warning, e.g. one feed failed or stories still pending), 2+ = error. Ingestion exits
@@ -121,11 +126,20 @@ jobs:
           step "Ranking (current week)" python -m scripts.rank run --week current
           echo "problems=$problems" >> "$GITHUB_ENV"
 
+      # Manual only. Uses Gemini only for stories not evaluated yet (cached evaluations are reused).
+      - name: "Stage 3.4: re-rank last week"
+        if: steps.config.outputs.skip != 'true' && env.ONLY_RANK_LAST == 'true'
+        run: |
+          set +e; python -m scripts.rank run --week previous; code=$?; set -e
+          if [ "$code" -eq 1 ]; then echo "::warning::Ranking finished with stories still pending (exit 1)."; fi
+          if [ "$code" -ge 2 ]; then echo "::error::Ranking failed (exit $code)."; problems=1; fi
+          echo "problems=${problems:-0}" >> "$GITHUB_ENV"
+
       # Last, so it never delays the news pipeline and never overlaps it (deletion also waits by itself while a
       # pipeline stage is running). Exit 2 = not set up yet (migration 0008 not applied) or invalid retention
       # config: nothing is deleted, so it is a warning, not a failed run.
       - name: "Stage 3.6: cleanup and data retention"
-        if: steps.config.outputs.skip != 'true' && env.ONLY_EDITION != 'true'
+        if: steps.config.outputs.skip != 'true' && env.ONLY_EDITION != 'true' && env.ONLY_RANK_LAST != 'true'
         run: |
           set +e; python -m scripts.cleanup scheduled; code=$?; set -e
           if [ "$code" -eq 2 ]; then echo "::warning::Cleanup skipped: not set up or invalid configuration (see above)."; code=0; fi
