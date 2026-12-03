@@ -7,7 +7,7 @@ import { getEditions, getStories } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Weekly archive",
-  description: "Browse and search every AI//CAMPUS edition by topic, week and date.",
+  description: "Browse and search this week’s AI//CAMPUS edition by topic.",
 };
 
 export default async function ArchivePage() {
@@ -21,9 +21,9 @@ export default async function ArchivePage() {
         <div className="shell relative">
           <p className="eyebrow text-lilac">Weekly archive</p>
           <h1 className="display mt-5 text-[clamp(3rem,9vw,7.5rem)]">
-            Every signal,
+            This week’s signals,
             <br />
-            <span className="text-lilac">on the record.</span>
+            <span className="text-lilac">in one place.</span>
           </h1>
         </div>
       </div>
