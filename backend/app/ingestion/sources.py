@@ -62,6 +62,12 @@ class GmailSourceConfig(_SourceBase):
     # Optional: the From display name must also be one of these (case-insensitive). TLDR sends several
     # newsletters from the same address ("TLDR", "TLDR AI", ...), so the name tells them apart.
     allowed_sender_names: list[str] = Field(default_factory=list, max_length=20)
+    # Optional: display names to skip even when allowed_sender_names is empty (case-insensitive). Lets one
+    # source take every TLDR newsletter except the ones another source already reads.
+    excluded_sender_names: list[str] = Field(default_factory=list, max_length=50)
+    # Keep only newsletter links whose title or blurb is about AI (app/ingestion/ai_filter.py). Used for the
+    # general TLDR newsletters (Dev, Data, Hardware, ...), so their crypto or marketing links never reach AI analysis.
+    require_ai_keywords: bool = False
     parser: Literal["tldr"] = "tldr"
     max_messages: int = Field(default=10, ge=1, le=100)
 
@@ -76,7 +82,7 @@ class GmailSourceConfig(_SourceBase):
             cleaned.append(value)
         return cleaned
 
-    @field_validator("allowed_sender_names")
+    @field_validator("allowed_sender_names", "excluded_sender_names")
     @classmethod
     def _normalise_names(cls, values: list[str]) -> list[str]:
         cleaned = []

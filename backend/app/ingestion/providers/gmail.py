@@ -15,6 +15,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from email.utils import getaddresses
 
+from app.ingestion.ai_filter import is_ai_related
 from app.ingestion.errors import FetchError, GmailAuthError, IngestionError
 from app.ingestion.http import SafeHttpClient
 from app.ingestion.models import CollectResult, RawItem
@@ -132,12 +133,26 @@ def extract_bodies(message: dict) -> tuple[str | None, str | None]:
     return html_body, text_body
 
 
-def sender_allowed(message: dict, allowed: list[str], allowed_names: list[str] | None = None) -> bool:
+def sender_name(message: dict) -> str:
+    """The From display name, whitespace squashed (empty when the header has none)."""
+    pairs = getaddresses([_header(message, "From") or ""])
+    return " ".join(pairs[0][0].split()) if len(pairs) == 1 else ""
+
+
+def sender_allowed(
+    message: dict,
+    allowed: list[str],
+    allowed_names: list[str] | None = None,
+    excluded_names: list[str] | None = None,
+) -> bool:
     senders = [(name, addr.lower()) for name, addr in getaddresses([_header(message, "From") or ""]) if addr]
     if len(senders) != 1 or senders[0][1] not in allowed:
         return False
+    name = " ".join(senders[0][0].split()).casefold()
+    if excluded_names and name in excluded_names:
+        return False
     if allowed_names:
-        return " ".join(senders[0][0].split()).casefold() in allowed_names
+        return name in allowed_names
     return True
 
 
@@ -166,6 +181,7 @@ def collect_gmail(
         "sponsored_skipped": 0,
         "unresolved_links": 0,
         "over_limit": 0,
+        "off_topic_skipped": 0,
     }
     warnings: list[str] = []
     items: list[RawItem] = []
@@ -176,7 +192,9 @@ def collect_gmail(
         internal_ms = int(message.get("internalDate") or 0)
         newest_internal = max(newest_internal or 0, internal_ms)
         processed.append(message_id)
-        if not sender_allowed(message, source.allowed_senders, source.allowed_sender_names):
+        if not sender_allowed(
+            message, source.allowed_senders, source.allowed_sender_names, source.excluded_sender_names
+        ):
             counts["messages_ignored_sender"] += 1
             continue
         html_body, text_body = extract_bodies(message)
@@ -187,7 +205,12 @@ def collect_gmail(
         counts["unresolved_links"] += outcome.unresolved_links
         warnings.extend(f"message {message_id}: {w}" for w in outcome.warnings)
         newsletter_date = datetime.fromtimestamp(internal_ms / 1000, UTC).isoformat() if internal_ms else None
+        # Which TLDR newsletter this was ("TLDR Dev", ...); the source name when the header has none.
+        newsletter = sender_name(message) or source.name
         for article in outcome.articles:
+            if source.require_ai_keywords and not is_ai_related(article.title, article.description):
+                counts["off_topic_skipped"] += 1
+                continue
             if len(items) >= max_items:
                 counts["over_limit"] += 1
                 continue
@@ -202,7 +225,7 @@ def collect_gmail(
                     published_at=None,
                     description=article.description,
                     extra={
-                        "newsletter": source.name,
+                        "newsletter": newsletter,
                         "newsletter_date": newsletter_date,
                         "label": article.label,
                         "read_minutes": article.read_minutes,

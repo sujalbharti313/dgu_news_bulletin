@@ -494,7 +494,7 @@ def _gmail_checks(
                 component="Gmail (TLDR newsletter)",
                 title="No TLDR newsletter imported recently",
                 detail=f"Last successful import: {_ago(now, last_success.completed_at if last_success else None)}.",
-                action="Open the latest pipeline run log and look at the 'tldr-ai' line.",
+                action="Open the latest pipeline run log and look at the 'tldr-ai' and 'tldr-more' lines.",
                 auto_retry=AUTO_RETRY["newsletter"],
             )
         )
