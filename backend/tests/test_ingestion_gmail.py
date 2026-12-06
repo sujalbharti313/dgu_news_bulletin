@@ -156,3 +156,48 @@ def test_sender_names_are_normalised_in_config():
     assert parsed.allowed_sender_names == ["tldr ai"]
     with pytest.raises(ValueError):
         GmailSourceConfig.model_validate({**source.model_dump(), "allowed_sender_names": ["   "]})
+
+
+def test_excluded_sender_names_take_every_other_tldr_newsletter():
+    """tldr-more reads every TLDR newsletter except "TLDR AI", which tldr-ai already reads."""
+    fake = FakeGoogle(
+        {
+            "18d1": message("18d1", "TLDR AI <dan@tldrnewsletter.com>", 1_793_650_000_000),
+            "18d2": message("18d2", "TLDR Dev <dan@tldrnewsletter.com>", 1_793_660_000_000),
+            "18d3": message("18d3", "TLDR  Hardware <dan@tldrnewsletter.com>", 1_793_670_000_000),
+            "18d4": message("18d4", "TLDR Dev <dan@tldrnewsletter.com.evil.example>", 1_793_680_000_000),
+        }
+    )
+    source = SOURCE.model_copy(
+        update={"key": "tldr-more", "name": "TLDR newsletters", "excluded_sender_names": ["tldr ai"]}
+    )
+    result = collect_gmail(source, client_for(fake), None, now=NOW, max_items=100)
+    assert result.counts["messages_processed"] == 2 and result.counts["messages_ignored_sender"] == 2
+    assert {i.feed_identifier for i in result.items} == {"gmail:18d2", "gmail:18d3"}
+    # Each item says which newsletter it came from.
+    assert {i.extra["newsletter"] for i in result.items} == {"TLDR Dev", "TLDR Hardware"}
+
+
+def test_require_ai_keywords_drops_off_topic_links(monkeypatch):
+    import app.ingestion.providers.gmail as gmail
+
+    fake = FakeGoogle({"18e1": message("18e1", "TLDR Crypto <dan@tldrnewsletter.com>", 1_793_650_000_000)})
+    source = SOURCE.model_copy(update={"key": "tldr-more", "require_ai_keywords": True})
+    # The fixture's three links: keep only the one about a "test model" by pretending it names an AI term.
+    monkeypatch.setattr(gmail, "is_ai_related", lambda title, description: title.endswith("test model"))
+    result = collect_gmail(source, client_for(fake), None, now=NOW, max_items=100)
+    assert [i.title for i in result.items] == ["Example Lab releases a test model"]
+    assert result.counts["off_topic_skipped"] == 2
+    assert result.cursor["processed_ids"] == ["18e1"]
+
+
+def test_require_ai_keywords_with_real_filter_skips_the_fixture_links():
+    fake = FakeGoogle({"18f1": message("18f1", "TLDR Dev <dan@tldrnewsletter.com>", 1_793_650_000_000)})
+    source = SOURCE.model_copy(update={"key": "tldr-more", "require_ai_keywords": True})
+    result = collect_gmail(source, client_for(fake), None, now=NOW, max_items=100)
+    assert result.items == [] and result.counts["off_topic_skipped"] == 3
+
+
+def test_excluded_sender_names_are_normalised_in_config():
+    parsed = GmailSourceConfig.model_validate({**SOURCE.model_dump(), "excluded_sender_names": ["  TLDR   AI "]})
+    assert parsed.excluded_sender_names == ["tldr ai"]

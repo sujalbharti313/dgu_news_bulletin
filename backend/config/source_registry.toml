@@ -105,6 +105,13 @@ level = "aggregator"
 reviewed_on = "2026-11-19"
 notes = "Newsletter that summarises and links to other outlets; not original reporting."
 
+[[sources]]
+source_key = "tldr-more"
+kind = "newsletter"
+level = "aggregator"
+reviewed_on = "2026-12-04"
+notes = "Other TLDR newsletters (AI-related links only); summarise and link to other outlets."
+
 # Government domains (suffix match). Primary for their own announcements and documents.
 [[sources]]
 domain = "gov.in"

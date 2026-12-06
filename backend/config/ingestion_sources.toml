@@ -120,3 +120,22 @@ parser = "tldr"
 max_messages = 20
 initial_lookback_days = 7
 notes = "Skipped automatically until GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN are set. Sender and display name confirmed against the real mailbox on 2026-11-28."
+
+[[sources]]
+key = "tldr-more"
+type = "gmail"
+name = "TLDR newsletters (AI links only)"
+category = "newsletter"
+# Every other TLDR newsletter the mailbox gets (Dev, Data, Hardware, InfoSec, IT, DevOps, Founders, Product
+# Management, Design, Marketing, Fintech, Crypto, ...), all sent from the same address. "TLDR AI" is read by
+# tldr-ai above, so it is excluded here. Only links whose title or blurb names an AI term are kept
+# (require_ai_keywords), so off-topic links never use the free Gemini quota. Subscribed 2026-12-04.
+query = 'from:dan@tldrnewsletter.com'
+allowed_senders = ["dan@tldrnewsletter.com"]
+excluded_sender_names = ["TLDR AI"]
+require_ai_keywords = true
+parser = "tldr"
+max_messages = 30
+max_items = 60
+initial_lookback_days = 2
+notes = "Same Gmail sign-in as tldr-ai. About 14 newsletters a day; at most 60 AI-related links staged per run."

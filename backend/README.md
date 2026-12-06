@@ -454,6 +454,9 @@ dry run once to confirm each before relying on it, and add Indian sources only a
 6. Check the query: in Gmail, search `from:dan@tldrnewsletter.com` and confirm it finds the issues. TLDR sends
    all its editions from that address with headline-only subjects, so `allowed_sender_names = ["TLDR AI"]`
    keeps only the AI edition (by the From display name). If either changes, edit `tldr-ai` in the sources file.
+   A second source, `tldr-more`, reads every other TLDR newsletter in the mailbox (Dev, Data, Hardware, ...,
+   `excluded_sender_names = ["TLDR AI"]`) and keeps only links whose title or blurb names an AI term
+   (`require_ai_keywords = true`, `app/ingestion/ai_filter.py`), so off-topic links never use the Gemini quota.
 7. Test: `python -m scripts.ingest run --dry-run --source tldr-ai`.
 
 Revoking: remove the app at https://myaccount.google.com/permissions. The next run reports the source as
